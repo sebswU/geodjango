@@ -1,0 +1,250 @@
+{% extends "base.html" %}
+
+{% block title %}World Border Explorer{% endblock %}
+
+{% block extra_head %}
+<!-- Leaflet CSS -->
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+{% endblock %}
+
+{% block styles %}
+<style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        
+        .content-wrapper {
+            height: calc(100vh - 60px);
+            display: flex;
+            flex-direction: column;
+        }
+        
+        @media (max-width: 640px) {
+            .content-wrapper {
+                height: calc(100vh - 110px);
+            }
+        }
+        
+        #map {
+            flex: 1;
+            cursor: crosshair;
+            width: 100%;
+            height: 100%;
+        }
+        
+        #info-panel {
+            position: fixed;
+            top: 80px;
+            right: 20px;
+            background: white;
+            padding: 20px;
+            border-radius: 10px;
+            box-shadow: 0 4px 20px rgba(0,0,0,0.15);
+            max-width: 350px;
+            z-index: 1000;
+            display: none;
+        }
+        
+        #info-panel.show {
+            display: block;
+            animation: slideIn 0.3s ease-out;
+        }
+        
+        @keyframes slideIn {
+            from {
+                transform: translateX(400px);
+                opacity: 0;
+            }
+            to {
+                transform: translateX(0);
+                opacity: 1;
+            }
+        }
+        
+        .info-section {
+            margin-bottom: 15px;
+            padding-bottom: 15px;
+            border-bottom: 1px solid #eee;
+        }
+        
+        .info-section:last-child {
+            border-bottom: none;
+            margin-bottom: 0;
+        }
+        
+        .info-label {
+            font-weight: 600;
+            color: #667eea;
+            font-size: 12px;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+            margin-bottom: 5px;
+        }
+        
+        .info-value {
+            font-size: 18px;
+            color: #333;
+            font-weight: 500;
+        }
+        
+        .info-details {
+            font-size: 14px;
+            color: #666;
+            margin-top: 5px;
+        }
+        
+        .distance-highlight {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            padding: 15px;
+            border-radius: 8px;
+            text-align: center;
+        }
+        
+        .distance-value {
+            font-size: 32px;
+            font-weight: bold;
+            margin: 5px 0;
+        }
+        
+        .error-message {
+            background: #fee;
+            color: #c33;
+            padding: 15px;
+            border-radius: 8px;
+            text-align: center;
+        }
+        
+        #instructions {
+            position: absolute;
+            bottom: 20px;
+            left: 50%;
+            transform: translateX(-50%);
+            background: rgba(0,0,0,0.8);
+            color: white;
+            padding: 15px 30px;
+            border-radius: 25px;
+            z-index: 1000;
+            font-size: 14px;
+            animation: pulse 2s infinite;
+        }
+        
+        @keyframes pulse {
+            0%, 100% { opacity: 0.8; }
+            50% { opacity: 1; }
+        }
+        
+        .leaflet-popup-content-wrapper {
+            border-radius: 10px;
+        }
+</style>
+{% endblock %}
+
+{% block content %}
+    <div id="map"></div>
+    
+    <div id="info-panel"></div>
+    
+    <div id="instructions">
+        👆 Click anywhere on the map to drop a pin
+    </div>
+{% endblock %}
+
+{% block scripts %}
+<!-- Leaflet JS -->
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+
+<script>
+        // Initialize map
+        const map = L.map('map').setView([20, 0], 2);
+        
+        // Add OpenStreetMap tiles
+        L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+            attribution: '© OpenStreetMap contributors',
+            maxZoom: 18,
+        }).addTo(map);
+        
+        let currentMarker = null;
+        
+        // Handle map click
+        map.on('click', function(e) {
+            const lat = e.latlng.lat;
+            const lng = e.latlng.lng;
+            
+            // Remove previous marker if exists
+            if (currentMarker) {
+                map.removeLayer(currentMarker);
+            }
+            
+            // Add new marker
+            currentMarker = L.marker([lat, lng]).addTo(map);
+            
+            // Show loading state
+            const infoPanel = document.getElementById('info-panel');
+            infoPanel.className = 'show';
+            infoPanel.innerHTML = '<div style="text-align: center; padding: 20px;">⏳ Querying database...</div>';
+            
+            // Query the backend
+            fetch(`/world/query/?lat=${lat}&lng=${lng}`)
+                .then(response => response.json())
+                .then(data => {
+                    if (data.success) {
+                        // Display country information
+                        let html = `
+                            <div class="info-section">
+                                <div class="info-label">📍 Your Location</div>
+                                <div class="info-value">${data.country}</div>
+                                <div class="info-details">
+                                    Code: ${data.country_code}<br>
+                                    ${data.population ? `Population (2005): ${data.population.toLocaleString()}<br>` : ''}
+                                    ${data.area ? `Area: ${data.area.toLocaleString()} sq km` : ''}
+                                </div>
+                            </div>
+                        `;
+                        
+                        if (data.random_country && data.distance_km) {
+                            html += `
+                                <div class="info-section">
+                                    <div class="info-label">🎲 Random Country</div>
+                                    <div class="info-value">${data.random_country}</div>
+                                </div>
+                                <div class="distance-highlight">
+                                    <div class="info-label" style="color: white;">Distance</div>
+                                    <div class="distance-value">${data.distance_km.toLocaleString()} km</div>
+                                    <div style="font-size: 12px; margin-top: 5px;">
+                                        ≈ ${(data.distance_km * 0.621371).toFixed(2).toLocaleString()} miles
+                                    </div>
+                                </div>
+                            `;
+                        } else if (data.message) {
+                            html += `<div class="info-details">${data.message}</div>`;
+                        }
+                        
+                        infoPanel.innerHTML = html;
+                        
+                        // Add popup to marker
+                        currentMarker.bindPopup(`<b>${data.country}</b>`).openPopup();
+                        
+                        // Hide instructions after first click
+                        document.getElementById('instructions').style.display = 'none';
+                    } else {
+                        // Show error message
+                        infoPanel.innerHTML = `
+                            <div class="error-message">
+                                <strong>⚠️ ${data.message}</strong>
+                            </div>
+                        `;
+                    }
+                })
+                .catch(error => {
+                    infoPanel.innerHTML = `
+                        <div class="error-message">
+                            <strong>Error:</strong> ${error.message}
+                        </div>
+                    `;
+                });
+        });
+</script>
+{% endblock %}

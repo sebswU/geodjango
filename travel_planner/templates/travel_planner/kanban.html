@@ -1,0 +1,409 @@
+{% extends "base.html" %}
+
+{% block title %}Travel Planner - Kanban{% endblock %}
+
+{% block extra_head %}
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/sortablejs@1.15.0/Sortable.min.js"></script>
+<script src="https://cdn.tailwindcss.com"></script>
+{% endblock %}
+
+{% block styles %}
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    colors: {
+                        // Material 3 Primary
+                        'primary': {
+                            50: '#E8F5E9',
+                            100: '#C8E6C9',
+                            200: '#A5D6A7',
+                            300: '#81C784',
+                            400: '#66BB6A',
+                            500: '#4CAF50',
+                            600: '#43A047',
+                            700: '#388E3C',
+                            800: '#2E7D32',
+                            900: '#1B5E20',
+                        },
+                        // Material 3 Secondary
+                        'secondary': {
+                            50: '#E0F2F1',
+                            100: '#B2DFDB',
+                            200: '#80CBC4',
+                            300: '#4DB6AC',
+                            400: '#26A69A',
+                            500: '#009688',
+                            600: '#00897B',
+                            700: '#00796B',
+                            800: '#00695C',
+                            900: '#004D40',
+                        },
+                        // Material 3 Tertiary
+                        'tertiary': {
+                            50: '#FFF3E0',
+                            100: '#FFE0B2',
+                            200: '#FFCC80',
+                            300: '#FFB74D',
+                            400: '#FFA726',
+                            500: '#FF9800',
+                            600: '#FB8C00',
+                            700: '#F57C00',
+                            800: '#EF6C00',
+                            900: '#E65100',
+                        },
+                        // Material 3 Surface
+                        'surface': {
+                            50: '#FAFAFA',
+                            100: '#F5F5F5',
+                            200: '#EEEEEE',
+                            300: '#E0E0E0',
+                            400: '#BDBDBD',
+                            500: '#9E9E9E',
+                        },
+                    }
+                }
+            }
+        }
+    </script>
+<style>
+        /* Custom scrollbar styles - Material 3 */
+        .custom-scrollbar::-webkit-scrollbar {
+            width: 12px;
+        }
+        .custom-scrollbar::-webkit-scrollbar-track {
+            background: #F5F5F5;
+            border-radius: 8px;
+        }
+        .custom-scrollbar::-webkit-scrollbar-thumb {
+            background: #BDBDBD;
+            border-radius: 8px;
+            border: 3px solid #F5F5F5;
+        }
+        .custom-scrollbar::-webkit-scrollbar-thumb:hover {
+            background: #9E9E9E;
+        }
+        
+        .column-scrollbar::-webkit-scrollbar {
+            width: 8px;
+        }
+        .column-scrollbar::-webkit-scrollbar-track {
+            background: transparent;
+        }
+        .column-scrollbar::-webkit-scrollbar-thumb {
+            background: #E0E0E0;
+            border-radius: 8px;
+        }
+        .column-scrollbar::-webkit-scrollbar-thumb:hover {
+            background: #BDBDBD;
+        }
+
+        /* Sortable drag states */
+        .sortable-ghost {
+            opacity: 0.3;
+            background: #F5F5F5;
+        }
+        
+        .sortable-drag {
+            cursor: grabbing;
+            transform: rotate(2deg) scale(1.03);
+            box-shadow: 0 8px 32px rgba(0,0,0,0.18);
+        }
+
+        /* Map cursor */
+        #map {
+            cursor: crosshair;
+        }
+
+        /* Column emoji icons */
+        .considering-icon::before { content: "🤔"; }
+        .want-to-travel-icon::before { content: "✈️"; }
+        .budget-friendly-icon::before { content: "💰"; }
+
+        /* Material 3 Elevation */
+        .elevation-1 {
+            box-shadow: 0 1px 2px rgba(0,0,0,0.05), 0 1px 3px rgba(0,0,0,0.08);
+        }
+        .elevation-2 {
+            box-shadow: 0 2px 4px rgba(0,0,0,0.08), 0 3px 6px rgba(0,0,0,0.1);
+        }
+        .elevation-3 {
+            box-shadow: 0 4px 8px rgba(0,0,0,0.1), 0 6px 12px rgba(0,0,0,0.12);
+        }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="bg-surface-100 min-h-screen p-3 md:p-5 overflow-x-hidden">
+    <div class="max-w-[1800px] mx-auto">
+        <!-- Content Grid -->
+        <div class="grid grid-cols-1 lg:grid-cols-2 gap-4 md:gap-5 items-start">
+            <!-- Map Panel -->
+            <div class="bg-white rounded-3xl elevation-2 overflow-hidden lg:sticky lg:top-20">
+                <div class="relative h-[400px] md:h-[500px] lg:h-[calc(100vh-160px)] min-h-[500px]">
+                    <div class="absolute top-4 left-1/2 -translate-x-1/2 bg-surface-50 px-5 py-3 rounded-2xl elevation-1 z-[1000] text-center max-w-[90%] border border-surface-300">
+                        <h3 class="text-primary-700 mb-1.5 text-sm md:text-base font-semibold">🗺️ Click on a Country</h3>
+                        <p class="text-gray-600 text-xs md:text-sm">Click anywhere on the map to add a country</p>
+                    </div>
+                    <div id="map" class="w-full h-full"></div>
+                </div>
+            </div>
+
+            <!-- Kanban Panel -->
+            <div class="bg-white rounded-3xl elevation-2 overflow-hidden flex flex-col max-h-[700px] lg:max-h-[calc(100vh-120px)] min-h-[500px]">
+                <div class="bg-primary-600 text-white px-5 md:px-7 py-5 md:py-6 rounded-t-3xl">
+                    <h2 class="text-lg md:text-xl font-semibold mb-1">📋 My Travel Board</h2>
+                    <p class="text-xs md:text-sm opacity-95">Drag cards between columns to organize</p>
+                </div>
+
+                <div class="grid grid-cols-1 md:grid-cols-3 gap-3 md:gap-4 p-4 md:p-5 overflow-y-auto flex-1 bg-surface-100 custom-scrollbar">
+                    <!-- Considering Column -->
+                    <div class="bg-white rounded-3xl elevation-1 flex flex-col h-fit max-h-[600px] hover:elevation-2 transition-all duration-300" data-status="considering">
+                        <div class="px-4 py-4 border-b border-surface-300 bg-primary-50 rounded-t-3xl sticky top-0 z-10">
+                            <h2 class="text-sm md:text-base font-semibold text-gray-900 flex items-center gap-2">
+                                <span class="considering-icon text-lg"></span>
+                                <span>Considering</span>
+                                <span class="ml-auto bg-primary-100 text-primary-800 px-2.5 py-0.5 rounded-full text-xs font-bold count">0</span>
+                            </h2>
+                        </div>
+                        <div class="overflow-y-auto p-3 min-h-[100px] max-h-[520px] column-scrollbar" id="considering-cards"></div>
+                    </div>
+
+                    <!-- Want to Travel Column -->
+                    <div class="bg-white rounded-3xl elevation-1 flex flex-col h-fit max-h-[600px] hover:elevation-2 transition-all duration-300" data-status="want_to_travel">
+                        <div class="px-4 py-4 border-b border-surface-300 bg-secondary-50 rounded-t-3xl sticky top-0 z-10">
+                            <h2 class="text-sm md:text-base font-semibold text-gray-900 flex items-center gap-2">
+                                <span class="want-to-travel-icon text-lg"></span>
+                                <span>Want to Travel</span>
+                                <span class="ml-auto bg-secondary-100 text-secondary-800 px-2.5 py-0.5 rounded-full text-xs font-bold count">0</span>
+                            </h2>
+                        </div>
+                        <div class="overflow-y-auto p-3 min-h-[100px] max-h-[520px] column-scrollbar" id="want_to_travel-cards"></div>
+                    </div>
+
+                    <!-- Budget Friendly Column -->
+                    <div class="bg-white rounded-3xl elevation-1 flex flex-col h-fit max-h-[600px] hover:elevation-2 transition-all duration-300" data-status="budget_friendly">
+                        <div class="px-4 py-4 border-b border-surface-300 bg-tertiary-50 rounded-t-3xl sticky top-0 z-10">
+                            <h2 class="text-sm md:text-base font-semibold text-gray-900 flex items-center gap-2">
+                                <span class="budget-friendly-icon text-lg"></span>
+                                <span>Budget Friendly</span>
+                                <span class="ml-auto bg-tertiary-100 text-tertiary-800 px-2.5 py-0.5 rounded-full text-xs font-bold count">0</span>
+                            </h2>
+                        </div>
+                        <div class="overflow-y-auto p-3 min-h-[100px] max-h-[520px] column-scrollbar" id="budget_friendly-cards"></div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+        // Initialize map
+        const map = L.map('map').setView([20, 0], 2);
+        L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+            attribution: '© OpenStreetMap contributors',
+            maxZoom: 19
+        }).addTo(map);
+
+        let currentMarker = null;
+        const cardMarkers = {};
+
+        // Load existing cards
+        async function loadCards() {
+            try {
+                const response = await fetch('/travel/api/cards/');
+                const data = await response.json();
+                
+                if (data.success) {
+                    // Clear all columns
+                    ['considering', 'want_to_travel', 'budget_friendly'].forEach(status => {
+                        const container = document.getElementById(`${status}-cards`);
+                        container.innerHTML = '';
+                    });
+
+                    // Clear existing markers
+                    Object.values(cardMarkers).forEach(marker => map.removeLayer(marker));
+                    Object.keys(cardMarkers).forEach(key => delete cardMarkers[key]);
+
+                    // Add cards to columns and map
+                    Object.keys(data.cards).forEach(status => {
+                        data.cards[status].forEach(card => {
+                            addCardToColumn(card);
+                            // Add marker for card with Material 3 colors
+                            const marker = L.marker([card.latitude, card.longitude], {
+                                icon: L.divIcon({
+                                    className: 'card-marker',
+                                    html: `<div style="background: #4CAF50; color: white; padding: 4px 10px; border-radius: 12px; font-size: 12px; font-weight: 600; white-space: nowrap; box-shadow: 0 2px 8px rgba(0,0,0,0.2);">${card.country_name}</div>`,
+                                    iconSize: [null, null]
+                                })
+                            }).addTo(map);
+                            marker.bindPopup(`<b>${card.country_name}</b><br>${card.status.replace('_', ' ').toUpperCase()}`);
+                            cardMarkers[card.id] = marker;
+                        });
+                    });
+
+                    updateCounts();
+                }
+            } catch (error) {
+                console.error('Error loading cards:', error);
+            }
+        }
+
+        // Handle map clicks
+        map.on('click', async function(e) {
+            const lat = e.latlng.lat;
+            const lng = e.latlng.lng;
+
+            try {
+                // Query which country was clicked
+                const response = await fetch(`/world/query/?lat=${lat}&lng=${lng}`);
+                const data = await response.json();
+
+                if (data.success) {
+                    // Create a card for this country
+                    const createResponse = await fetch('/travel/api/cards/create/', {
+                        method: 'POST',
+                        headers: {
+                            'Content-Type': 'application/json',
+                        },
+                        body: JSON.stringify({
+                            country_id: data.country_id,
+                            status: 'considering'
+                        })
+                    });
+
+                    const createData = await createResponse.json();
+
+                    if (createData.success) {
+                        // Reload cards
+                        await loadCards();
+                        alert(`Added ${data.country} to your travel planner!`);
+                    } else {
+                        alert(createData.message);
+                    }
+                } else {
+                    alert(data.message || 'Please click on a country');
+                }
+            } catch (error) {
+                console.error('Error:', error);
+                alert('An error occurred. Please try again.');
+            }
+        });
+
+        function addCardToColumn(card) {
+            const container = document.getElementById(`${card.status}-cards`);
+            
+            // Material 3 color mapping for cards
+            const colorMap = {
+                'considering': 'bg-primary-50 border-primary-200 hover:border-primary-400 hover:bg-primary-100',
+                'want_to_travel': 'bg-secondary-50 border-secondary-200 hover:border-secondary-400 hover:bg-secondary-100',
+                'budget_friendly': 'bg-tertiary-50 border-tertiary-200 hover:border-tertiary-400 hover:bg-tertiary-100'
+            };
+            
+            const cardElement = document.createElement('div');
+            cardElement.className = `${colorMap[card.status]} border-2 rounded-2xl p-3 mb-2.5 cursor-grab transition-all duration-200 elevation-1 hover:elevation-2`;
+            cardElement.dataset.cardId = card.id;
+            cardElement.innerHTML = `
+                <div class="flex justify-between items-center gap-2">
+                    <span class="text-sm md:text-base font-semibold text-gray-900 flex-1 leading-tight">${card.country_name}</span>
+                    <span class="bg-primary-600 text-white px-2 py-1 rounded-lg text-[10px] font-bold tracking-wide flex-shrink-0">${card.country_code}</span>
+                    <button class="bg-transparent border-none text-gray-500 cursor-pointer text-xl p-0 w-7 h-7 flex items-center justify-center transition-all duration-200 rounded-full hover:text-red-600 hover:bg-red-50 flex-shrink-0" onclick="deleteCard(${card.id})" title="Remove">×</button>
+                </div>
+                ${card.notes ? `<div class="text-xs text-gray-700 mt-2 italic leading-relaxed">${card.notes}</div>` : ''}
+            `;
+            
+            container.appendChild(cardElement);
+        }
+
+        function updateCounts() {
+            ['considering', 'want_to_travel', 'budget_friendly'].forEach(status => {
+                const container = document.getElementById(`${status}-cards`);
+                const count = container.children.length;
+                const countElement = document.querySelector(`[data-status="${status}"] .count`);
+                countElement.textContent = count;
+            });
+        }
+
+        async function deleteCard(cardId) {
+            if (!confirm('Remove this country from your travel planner?')) return;
+
+            try {
+                const response = await fetch(`/travel/api/cards/${cardId}/delete/`, {
+                    method: 'DELETE'
+                });
+
+                const data = await response.json();
+
+                if (data.success) {
+                    // Remove marker
+                    if (cardMarkers[cardId]) {
+                        map.removeLayer(cardMarkers[cardId]);
+                        delete cardMarkers[cardId];
+                    }
+                    // Reload cards
+                    await loadCards();
+                } else {
+                    alert(data.message);
+                }
+            } catch (error) {
+                console.error('Error:', error);
+                alert('An error occurred. Please try again.');
+            }
+        }
+
+        // Initialize Sortable for drag and drop
+        ['considering', 'want_to_travel', 'budget_friendly'].forEach(status => {
+            const container = document.getElementById(`${status}-cards`);
+            
+            new Sortable(container, {
+                group: 'kanban',
+                animation: 150,
+                ghostClass: 'sortable-ghost',
+                dragClass: 'sortable-drag',
+                onEnd: async function(evt) {
+                    const cardId = evt.item.dataset.cardId;
+                    const newStatus = evt.to.id.replace('-cards', '');
+                    const newOrder = evt.newIndex;
+
+                    try {
+                        const response = await fetch('/travel/api/cards/update/', {
+                            method: 'POST',
+                            headers: {
+                                'Content-Type': 'application/json',
+                            },
+                            body: JSON.stringify({
+                                card_id: cardId,
+                                status: newStatus,
+                                order: newOrder
+                            })
+                        });
+
+                        const data = await response.json();
+
+                        if (data.success) {
+                            updateCounts();
+                            // Reload to update markers
+                            await loadCards();
+                        } else {
+                            alert(data.message);
+                            // Reload to reset
+                            await loadCards();
+                        }
+                    } catch (error) {
+                        console.error('Error:', error);
+                        // Reload to reset
+                        await loadCards();
+                    }
+                }
+            });
+        });
+
+        // Load cards on page load
+        loadCards();
+</script>
+{% endblock %}

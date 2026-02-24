@@ -1,0 +1,11 @@
+# Core
+Django==5.2.11
+GDAL==3.12.2
+
+# Django dependencies (installed automatically with Django)
+asgiref==3.11.1
+sqlparse==0.5.5
+pysqlite3==0.4.0
+
+# Previously required for PostgreSQL/PostGIS — not needed with SQLite/SpatiaLite
+# psycopg2-binary==2.9.11
